@@ -1,0 +1,89 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guitar Circle of Fifths</title>
+<style>
+body{margin:0;background:#15130f;color:#f4eee2;font-family:sans-serif;text-align:center;padding:12px}
+#wheel{position:relative;width:min(94vw,360px);aspect-ratio:1;margin:auto}
+#wheel button{position:absolute;width:15%;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);padding:0}
+button{border:0;background:#2a261f;color:#f4eee2;font-size:1rem;padding:10px 12px;border-radius:10px}
+button.on{background:#f0a24e;color:#15130f}
+#chords{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:10px 0}
+svg{width:170px;fill:currentColor;stroke:currentColor}
+</style>
+<h2>Guitar Circle of Fifths</h2>
+<div id="wheel"></div>
+<div id="chords"></div>
+<svg id="dia" viewBox="0 0 120 150"></svg><br>
+<button id="play">Play 1-5-6-4</button>
+<script>
+const KEYS="C G D A E B F♯ D♭ A♭ E♭ B♭ F".split(" ");
+const SHARP="C C♯ D D♯ E F F♯ G G♯ A A♯ B".split(" "),FLAT="C D♭ D E♭ E F G♭ G A♭ A B♭ B".split(" ");
+const OPEN={"0":"x32010","2":"xx0232","4":"022100","7":"320003","9":"x02220","9m":"x02210","4m":"022000","2m":"xx0231"};
+const STR=[40,45,50,55,59,64];
+const wheel=document.getElementById("wheel"),chords=document.getElementById("chords");
+let list=[],ac,timers=[];
+function shape(pc,q){
+  const o=OPEN[pc+q];
+  if(o)return[...o].map(c=>c==="x"?null:+c);
+  const e=(pc+8)%12,a=(pc+3)%12;
+  if(q==="°")return[null,a,a+1,a+2,a+1,null];
+  const m=q==="m"?1:0;
+  return e<=a?[e,e+2,e+2,e+1-m,e,e]:[null,a,a+2,a+2,a+2-m,a];
+}
+function strum(c){
+  ac=ac||new AudioContext();ac.resume();
+  c.shape.forEach((f,i)=>{
+    if(f===null)return;
+    const t=ac.currentTime+i*.035,o=ac.createOscillator(),g=ac.createGain();
+    o.type="triangle";o.frequency.value=440*2**((STR[i]+f-69)/12);
+    g.gain.setValueAtTime(.16,t);g.gain.exponentialRampToValueAtTime(.001,t+1.4);
+    o.connect(g).connect(ac.destination);o.start(t);o.stop(t+1.5);
+  });
+}
+function diagram(c){
+  const fr=c.shape.filter(f=>f>0),base=Math.max(...fr)>4?Math.min(...fr):1;
+  let s=`<text x="60" y="14" text-anchor="middle" stroke="none">${c.name}</text>`;
+  for(let i=0;i<6;i++)s+=`<path d="M${20+i*16} 40v100"/><path d="M20 ${40+i*20}h80"/>`;
+  if(base>1)s+=`<text x="2" y="55" font-size="10" stroke="none">${base}fr</text>`;
+  c.shape.forEach((f,i)=>{
+    const x=20+i*16;
+    if(!f)s+=`<text x="${x}" y="34" text-anchor="middle" font-size="11" stroke="none">${f===0?"o":"x"}</text>`;
+    else s+=`<circle cx="${x}" cy="${50+(f-base)*20}" r="6"/>`;
+  });
+  document.getElementById("dia").innerHTML=s;
+}
+function stop(){timers.forEach(clearTimeout);timers=[]}
+function show(c,b){
+  [...chords.children].forEach(x=>x.classList.toggle("on",x===b));
+  diagram(c);strum(c);
+}
+function pick(i){
+  stop();
+  const root=i*7%12,names=i>6?FLAT:SHARP;
+  list=[[0,"","I"],[2,"m","ii"],[4,"m","iii"],[5,"","IV"],[7,"","V"],[9,"m","vi"],[11,"°","vii°"]].map(([st,q,num])=>{
+    const pc=(root+st)%12;
+    return{name:(i===6&&pc===5?"E♯":names[pc])+q,num,shape:shape(pc,q)};
+  });
+  [...wheel.children].forEach((b,n)=>b.classList.toggle("on",n===i));
+  chords.replaceChildren(...list.map(c=>{
+    const b=document.createElement("button");
+    b.innerHTML=`${c.name}<br><small>${c.num}</small>`;
+    b.onclick=()=>{stop();show(c,b)};
+    return b;
+  }));
+  diagram(list[0]);
+}
+KEYS.forEach((k,i)=>{
+  const b=document.createElement("button"),a=i*Math.PI/6;
+  b.textContent=k;
+  b.style.left=50+41*Math.sin(a)+"%";b.style.top=50-41*Math.cos(a)+"%";
+  b.onclick=()=>{pick(i);strum(list[0])};
+  wheel.append(b);
+});
+document.getElementById("play").onclick=()=>{
+  stop();
+  [0,4,5,3].forEach((n,t)=>timers.push(setTimeout(()=>show(list[n],chords.children[n]),t*1500)));
+};
+pick(0);
+</script>
